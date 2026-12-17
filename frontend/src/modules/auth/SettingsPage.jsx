@@ -1,9 +1,11 @@
+// Ghép Hồ sơ, Bảo mật và Thông báo trên một trang; tab URL chỉ điều khiển vị trí cuộn.
 import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import ProfilePage from './ProfilePage.jsx';
 import AccountSecurityPage from './AccountSecurityPage.jsx';
 import NotificationPreferencesSection from './NotificationPreferencesSection.jsx';
 
+// Nhận ?tab=... để cuộn tới section, không tự xử lý quyền hoặc ghi dữ liệu tài khoản.
 export default function SettingsPage() {
   const [params] = useSearchParams();
   const requestedSection = params.get('tab');

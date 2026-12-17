@@ -5,6 +5,7 @@ import { createNotification } from './notification.service.js';
 const notificationStart = new Date('2026-11-08T00:00:00.000Z');
 const day = 86400000;
 
+// Nhắc trước hạn trong cửa sổ 7 hoặc 1 ngày.
 const processReminder = async (users, now, days, lowerBound) => {
   const expiryLimit = new Date(now.getTime() + days * day);
   const marker = `vip_reminder_${days}_expiry`;
@@ -16,6 +17,7 @@ const processReminder = async (users, now, days, lowerBound) => {
     user_id: { $in: candidates.map((user) => user.id) }, status: 'active',
     end_date: { $in: candidates.map((user) => user.vip_expires_at) },
   }, { projection: { id: 1, user_id: 1, end_date: 1 } }).toArray();
+  // Ghép mỗi người với kỳ đăng ký active có ngày kết thúc trùng hạn VIP.
   const current = new Map(subscriptions.map((item) => [`${item.user_id}:${new Date(item.end_date).getTime()}`, item]));
   for (const user of candidates) {
     const expiresAt = new Date(user.vip_expires_at);
@@ -34,6 +36,7 @@ const processReminder = async (users, now, days, lowerBound) => {
   }
 };
 
+// Quét hạn VIP và lưu marker theo ngày hết hạn để tránh phát lặp.
 export const processExpiredVipNotifications = async () => {
   const users = await mongoCollection('users');
   await users.createIndex({ vip_expires_at: 1, status: 1 });

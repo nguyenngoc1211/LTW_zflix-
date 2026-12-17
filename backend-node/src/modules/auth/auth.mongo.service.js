@@ -1,3 +1,4 @@
+// Nghiệp vụ auth MongoDB: tài khoản, phiên, MFA và mật khẩu; route chỉ gọi các hàm xuất ra ở đây.
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
@@ -22,16 +23,19 @@ const future = (amount, unit) => new Date(Date.now() + amount * unit);
 const DAY = 24 * 60 * 60 * 1000;
 const MINUTE = 60 * 1000;
 
+// DTO trả frontend chỉ gồm trường cần hiển thị; không đưa hash mật khẩu hay secret MFA ra API.
 const publicUser = (user) => ({
   id: user.id, username: user.username, email: user.email,
   avatarUrl: user.avatar_url, role: user.role,
   vipExpiresAt: user.vip_expires_at || null,
   isVip: isVipActive(user.vip_expires_at),
 });
+// JWT ngắn hạn mang ID user/phiên; middleware vẫn đọc lại session và role từ DB ở mỗi request.
 const signAccessToken = (user, sessionId) => jwt.sign(
   { role: user.role, sid: sessionId }, securityConfig.jwtAccessSecret,
   { subject: String(user.id), expiresIn: accessTokenTtl, algorithm: "HS256" },
 );
+// Tập trung tên collection auth để các giao dịch dùng cùng một nguồn dữ liệu.
 const collections = async () => ({
   users: await mongoCollection("users"),
   sessions: await mongoCollection("auth_sessions"),
@@ -41,6 +45,7 @@ const collections = async () => ({
 });
 
 let indexPromise;
+// Unique index chống trùng email/username và token hash, kể cả khi hai request ghi đồng thời.
 const ensureAuthIndexes = async () => {
   if (!indexPromise) {
     indexPromise = (async () => {
@@ -59,21 +64,25 @@ const ensureAuthIndexes = async () => {
   return indexPromise;
 };
 
+// Refresh cookie HttpOnly, path hẹp; Secure chỉ bật ở production theo cấu hình.
 export const refreshCookieOptions = () => ({
   httpOnly: true, secure: securityConfig.isProduction, sameSite: "lax",
   path: "/api/v1/auth", maxAge: securityConfig.refreshSession.idleTtlDays * DAY,
 });
+// Xóa cookie với cùng thuộc tính path/SameSite để browser xóa đúng cookie cũ.
 export const clearRefreshCookieOptions = () => {
   const { maxAge, ...options } = refreshCookieOptions();
   return options;
 };
 
+// Đầu vào: user và metadata thiết bị, transaction tùy chọn. Đầu ra: ID phiên, JWT, refresh token và DTO.
 const createSession = async (user, metadata = {}, session) => {
   const { sessions } = await collections();
   const id = crypto.randomUUID();
   const refreshToken = newRefreshToken();
   const now = new Date();
   await sessions.insertOne({
+    // DB chỉ giữ hash; refresh token gốc chỉ trả qua cookie cho browser.
     _id: id, id, user_id: user.id, refresh_token_hash: hashToken(refreshToken),
     user_agent: metadata.userAgent?.slice(0, 255) || null,
     ip_address: metadata.ipAddress?.slice(0, 45) || null,
@@ -84,6 +93,7 @@ const createSession = async (user, metadata = {}, session) => {
   return { sessionId: id, accessToken: signAccessToken(user, id), refreshToken, user: publicUser(user) };
 };
 
+// Đăng ký local: nhận dữ liệu đã validate ở route, băm mật khẩu và trả ID; chưa tạo session.
 export const registerLocalAccount = async ({ username, email, password }) => {
   await ensureAuthIndexes();
   const users = await mongoCollection("users");
@@ -100,6 +110,7 @@ export const registerLocalAccount = async ({ username, email, password }) => {
   return id;
 };
 
+// Login: trả null/denied nếu không đủ điều kiện; trả challenge MFA hoặc bộ token nếu thành công.
 export const login = async (email, password, metadata = {}) => {
   await ensureAuthIndexes();
   const { users, challenges } = await collections();
@@ -111,6 +122,7 @@ export const login = async (email, password, metadata = {}) => {
     return { denied: "locked", userId: user.id };
   }
   if (!(await bcrypt.compare(password, user.password))) {
+    // Pipeline tăng số lần sai ngay trong MongoDB để các request song song không ghi đè bộ đếm.
     const updated = await users.findOneAndUpdate({ id: user.id, status: "active" }, [
       { $set: { failed_login_attempts: { $cond: [
         { $and: [{ $ne: ["$locked_until", null] }, { $lte: ["$locked_until", new Date()] }] },
@@ -124,6 +136,7 @@ export const login = async (email, password, metadata = {}) => {
     return { denied: updated?.locked_until ? "locked" : "invalid", userId: user.id };
   }
   await users.updateOne({ id: user.id }, { $set: { failed_login_attempts: 0, locked_until: null } });
+  // Password đúng mới tạo challenge; chưa tạo auth_sessions cho tới khi xác minh yếu tố thứ hai.
   if (user.mfa_enabled) {
     const challengeToken = createMfaChallengeToken();
     await challenges.updateMany({ user_id: user.id, used_at: null }, { $set: { used_at: new Date() } });
@@ -141,6 +154,7 @@ export const login = async (email, password, metadata = {}) => {
   return createSession(user, metadata);
 };
 
+// Nhận refresh token từ cookie; trả token mới hoặc null khi phiên/user không còn hợp lệ.
 export const refresh = async (currentToken) => {
   const { sessions, users } = await collections();
   const currentHash = hashToken(currentToken);
@@ -154,6 +168,7 @@ export const refresh = async (currentToken) => {
   }
   if (existing.expires_at <= now) return null;
   const nextToken = newRefreshToken();
+  // So khớp hash cũ trong điều kiện UPDATE: một refresh token chỉ xoay thành công một lần.
   const result = await sessions.updateOne({
     id: existing.id, refresh_token_hash: currentHash, revoked_at: null,
     expires_at: { $gt: now }, absolute_expires_at: { $gt: now },
@@ -167,11 +182,13 @@ export const refresh = async (currentToken) => {
     refreshToken: nextToken, user: publicUser(user) };
 };
 
+// Đánh dấu thu hồi mọi phiên của user; JWT cũ sẽ bị requireAuth từ chối.
 export const revokeAllSessions = async (userId) => {
   const sessions = await mongoCollection("auth_sessions");
   const result = await sessions.updateMany({ user_id: userId, revoked_at: null }, { $set: { revoked_at: new Date() } });
   return result.modifiedCount;
 };
+// Chỉ liệt kê phiên của user hiện tại, trả DTO thiết bị/thời hạn nhưng không trả hash token.
 export const listActiveSessions = async (userId, currentSessionId) => {
   const sessions = await mongoCollection("auth_sessions");
   const now = new Date();
@@ -184,6 +201,7 @@ export const listActiveSessions = async (userId, currentSessionId) => {
     absoluteExpiresAt: row.absolute_expires_at, userAgent: row.user_agent,
     ipAddress: row.ip_address, current: row.id === currentSessionId }));
 };
+// Lọc đồng thời sessionId và userId để không thể thu hồi phiên của người khác.
 export const revokeOwnedSession = async (userId, sessionId) => {
   const sessions = await mongoCollection("auth_sessions");
   const result = await sessions.updateOne({ id: sessionId, user_id: userId, revoked_at: null },
@@ -191,6 +209,7 @@ export const revokeOwnedSession = async (userId, sessionId) => {
   if (result.modifiedCount === 1) return "revoked";
   return await sessions.findOne({ id: sessionId, user_id: userId }) ? "already_revoked" : "not_found";
 };
+// Thu hồi các phiên cùng user, loại trừ phiên đang gọi API.
 export const revokeOtherSessions = async (userId, currentSessionId) => {
   const sessions = await mongoCollection("auth_sessions");
   const result = await sessions.updateMany({ user_id: userId, id: { $ne: currentSessionId }, revoked_at: null },
@@ -199,8 +218,10 @@ export const revokeOtherSessions = async (userId, currentSessionId) => {
 };
 
 const binaryBuffer = (value) => Buffer.isBuffer(value) ? value : Buffer.from(value.buffer);
+// Chuyển Binary MongoDB về Buffer trước khi giải mã TOTP secret.
 const encryptedSecret = (user) => ({ ciphertext: binaryBuffer(user.mfa_secret_ciphertext),
   iv: binaryBuffer(user.mfa_secret_iv), tag: binaryBuffer(user.mfa_secret_tag) });
+// Kiểm TOTP và ghi bước thời gian mới; điều kiện < step chặn dùng lại cùng mã thời gian.
 const verifyTotpFactor = async (user, code, session) => {
   if (!user.mfa_secret_ciphertext || !user.mfa_secret_iv || !user.mfa_secret_tag) return null;
   const step = validateTotp(decryptTotpSecret(encryptedSecret(user)), code);
@@ -211,6 +232,7 @@ const verifyTotpFactor = async (user, code, session) => {
   { $set: { mfa_last_used_step: step } }, session ? { session } : undefined);
   return result.modifiedCount === 1 ? "totp" : null;
 };
+// Ưu tiên TOTP; nếu không khớp thì thử recovery code chưa dùng và đánh dấu dùng một lần.
 const verifyMfaFactor = async (user, code, session) => {
   const totp = await verifyTotpFactor(user, code, session);
   if (totp) return totp;
@@ -222,6 +244,7 @@ const verifyMfaFactor = async (user, code, session) => {
   return result.modifiedCount === 1 ? "recovery" : null;
 };
 
+// Trả trạng thái MFA và số recovery code còn lại; không trả secret hoặc mã gốc.
 export const getMfaStatus = async (userId) => {
   const { users, recovery } = await collections();
   const user = await users.findOne({ id: userId, status: "active" });
@@ -229,6 +252,7 @@ export const getMfaStatus = async (userId) => {
   return { enabled: Boolean(user.mfa_enabled), enabledAt: user.mfa_enabled_at,
     recoveryCodesRemaining: await recovery.countDocuments({ user_id: userId, used_at: null }) };
 };
+// Sau khi xác nhận mật khẩu, tạo secret/URL cho app TOTP và lưu secret dạng mã hóa.
 export const beginMfaSetup = async (userId, currentPassword) => withMongoTransaction(async (session) => {
   const { users, recovery } = await collections();
   const user = await users.findOne({ id: userId }, { session });
@@ -245,6 +269,7 @@ export const beginMfaSetup = async (userId, currentPassword) => withMongoTransac
   await recovery.deleteMany({ user_id: userId }, { session });
   return enrollment;
 });
+// Xác minh TOTP rồi bật MFA, tạo hash recovery code và thu hồi các phiên cũ trong một transaction.
 export const enableMfa = async (userId, code) => withMongoTransaction(async (session) => {
   const { users, sessions, challenges, recovery } = await collections();
   const user = await users.findOne({ id: userId }, { session });
@@ -266,6 +291,7 @@ export const enableMfa = async (userId, code) => withMongoTransaction(async (ses
   return { recoveryCodes };
 });
 
+// Claim challenge còn hạn/chưa dùng; chỉ sau factor hợp lệ mới tạo phiên trong transaction.
 export const completeMfaChallenge = async (challengeToken, code, metadata = {}) =>
   withMongoTransaction(async (session) => {
     const { users, challenges } = await collections();
@@ -301,6 +327,7 @@ export const completeMfaChallenge = async (challengeToken, code, metadata = {}) 
     return result;
   });
 
+// Tắt MFA cần mật khẩu và factor; xóa secret, vô hiệu mã/challenge, thu hồi phiên.
 export const disableMfa = async (userId, currentPassword, code, metadata = {}) =>
   withMongoTransaction(async (session) => {
     const { users, sessions, challenges, recovery } = await collections();
@@ -321,6 +348,7 @@ export const disableMfa = async (userId, currentPassword, code, metadata = {}) =
       ip: metadata.ipAddress, userAgent: metadata.userAgent });
     return true;
   });
+// Chỉ nhận TOTP cho thao tác nhạy cảm này; thay toàn bộ mã recovery cũ bằng hash mã mới.
 export const regenerateMfaRecoveryCodes = async (userId, currentPassword, code) =>
   withMongoTransaction(async (session) => {
     const { users, recovery } = await collections();
@@ -338,6 +366,7 @@ export const regenerateMfaRecoveryCodes = async (userId, currentPassword, code) 
     return { recoveryCodes };
   });
 
+// Đổi mật khẩu: kiểm mật khẩu cũ, ghi hash mới + revoke phiên + notification trong transaction.
 export const changePassword = async (userId, currentPassword, newPassword) => {
   await ensureNotificationIndexes();
   const result = await withMongoTransaction(async (session) => {
@@ -360,6 +389,7 @@ export const changePassword = async (userId, currentPassword, newPassword) => {
   emitStoredNotification(result.notification);
   return result;
 };
+// Chỉ tạo reset token cho local account active khi delivery có sẵn (hiện chỉ dev/test).
 export const requestPasswordReset = async (email) => {
   const { users, resets } = await collections();
   const user = await users.findOne({ email, provider: "local", status: "active", password: { $ne: null } });
@@ -381,6 +411,7 @@ export const requestPasswordReset = async (email) => {
   catch { await resets.updateOne({ token_hash: tokenHash, used_at: null }, { $set: { used_at: new Date() } }); }
   return { userId: user.id };
 };
+// Token reset lưu hash và được claim một lần; đổi mật khẩu, revoke phiên và báo bảo mật cùng transaction.
 export const resetPassword = async (rawToken, newPassword) => {
   await ensureNotificationIndexes();
   const result = await withMongoTransaction(async (session) => {
@@ -408,6 +439,7 @@ export const resetPassword = async (rawToken, newPassword) => {
   if (result) emitStoredNotification(result.notification);
   return result;
 };
+// Logout idempotent: thu hồi phiên tìm được từ cookie hoặc JWT, kể cả JWT đã hết hạn.
 export const revokeSession = async ({ refreshToken, accessToken }) => {
   const sessions = await mongoCollection("auth_sessions");
   if (refreshToken) await sessions.updateOne({ refresh_token_hash: hashToken(refreshToken), revoked_at: null },

@@ -1,3 +1,4 @@
+// Router quản trị hệ thống; mục security-events cho Admin đọc nhật ký bảo mật đã lọc.
 import { Router } from "express";
 import { pool } from "../../core/database/pool.js";
 import { fromMongo, mongoCollection, nextNumericId, withMongoTransaction } from "../../core/database/mongo.js";
@@ -125,6 +126,7 @@ adminSystemRouter.delete(
 );
 
 // ---------------------------------------------------------------------------
+// Tổng hợp gói, kỳ đăng ký và doanh thu theo tháng hết hạn cho Admin.
 // GET /subscriptions — gói đăng ký active + doanh thu theo tháng
 // ---------------------------------------------------------------------------
 adminSystemRouter.get(
@@ -186,6 +188,7 @@ adminSystemRouter.get(
 );
 
 // ---------------------------------------------------------------------------
+// Admin cấp VIP theo số ngày và ghi lý do vào lịch sử.
 // POST /users/:id/vip — kích hoạt VIP thủ công cho user (ghi giao dịch + subscription)
 // ---------------------------------------------------------------------------
 adminSystemRouter.post(
@@ -205,6 +208,7 @@ adminSystemRouter.post(
         const user = await users.findOne({ id: userId }, { session });
         if (!user) return null;
         const now = new Date();
+        // Cộng số ngày cấp thêm từ hạn còn hiệu lực hoặc từ hiện tại.
         const currentVip = user.vip_expires_at ? new Date(user.vip_expires_at) : null;
         const base = currentVip && currentVip > now ? currentVip : now;
         const endDate = new Date(base.getTime() + days * 86400000);
@@ -213,6 +217,7 @@ adminSystemRouter.post(
         const planName = plan?.name || `Gói VIP ${days} ngày (admin cấp)`;
         const amount = 0;
         await users.updateOne({ id: userId }, { $set: { vip_expires_at: endDate } }, { session });
+        // Lưu giao dịch cấp thủ công 0 đồng để truy vết người cấp và lý do.
         const transactionId = await nextNumericId("transactions");
         await (await mongoCollection("transactions")).insertOne({ _id: transactionId,
           id: transactionId, transaction_code: `ADMIN-${Date.now().toString(36).toUpperCase()}-${transactionId}`,
@@ -292,6 +297,7 @@ adminSystemRouter.post(
 // ---------------------------------------------------------------------------
 // GET /security-events — nhật ký bảo mật (lọc theo loại sự kiện)
 // ---------------------------------------------------------------------------
+// GET /api/v1/admin/security-events: chỉ Admin xem log, có lọc event và phân trang.
 adminSystemRouter.get(
   "/security-events",
   requireAdmin,
@@ -357,6 +363,7 @@ adminSystemRouter.get(
 );
 
 // ---------------------------------------------------------------------------
+// Xuất lịch sử giao dịch cho Admin dưới dạng CSV.
 // GET /export/transactions.csv — xuất giao dịch
 // ---------------------------------------------------------------------------
 adminSystemRouter.get(

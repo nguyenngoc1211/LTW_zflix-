@@ -1,6 +1,8 @@
+// Chặn điều hướng UI theo user/role; API vẫn phải tự kiểm quyền ở backend.
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth.js";
 
+// Nhận danh sách role tùy chọn; trả màn chờ, redirect hoặc trang con.
 const ProtectedRoute = ({ allowedRoles }) => {
   const { user, loading } = useAuth();
   const location = useLocation();

@@ -1,3 +1,4 @@
+// Hồ sơ cộng đồng công khai: chỉ xuất trường được phép và chỉ chủ tài khoản sửa bio/tên.
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { mongoCollection } from '../../core/database/mongo.js';
@@ -30,6 +31,7 @@ const pageOptions = (query) => {
 const guardStore = (req, res, next) => process.env.DATA_STORE === 'mongodb' ? next() : res.status(503).json({ message: 'Community profiles require MongoDB' });
 profilesRouter.use(guardStore);
 
+// GET /community/users/:id: khách cũng xem được hồ sơ công khai, không lộ email/password.
 profilesRouter.get('/:id', optionalAuth, asyncHandler(async (req, res) => {
   const id = parsePositiveInt(req.params.id, 'user id');
   const user = await (await mongoCollection('users')).findOne({ id }, { projection: userFields });
@@ -44,6 +46,7 @@ profilesRouter.get('/:id', optionalAuth, asyncHandler(async (req, res) => {
   res.json({ ...publicUser, counts: { posts, followers, following }, isFollowing: Boolean(isFollowing), isSelf: req.user?.id === id, canFollow: status === 'active' && req.user?.id !== id });
 }));
 
+// PATCH /community/users/me: user đã đăng nhập chỉ sửa displayName/bio của chính mình.
 profilesRouter.patch('/me', requireAuth, requireFrontendOrigin, asyncHandler(async (req, res) => {
   const body = req.body;
   if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some((key) => !['bio', 'displayName'].includes(key)) || !Object.keys(body).length) throw bad('Invalid profile fields');

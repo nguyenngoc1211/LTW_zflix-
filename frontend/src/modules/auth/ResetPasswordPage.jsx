@@ -1,7 +1,9 @@
+// Form đặt lại mật khẩu bằng token một lần; kiểm token/mật khẩu cuối cùng ở backend.
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiRequest } from "../../services/api.js";
 
+// Đọc token trong URL rồi xóa khỏi thanh địa chỉ để giảm lộ qua lịch sử/copy link.
 const ResetPasswordPage = () => {
   const navigate = useNavigate();
   const [token] = useState(() => new URLSearchParams(window.location.search).get("token") || "");
@@ -14,6 +16,7 @@ const ResetPasswordPage = () => {
     if (token) window.history.replaceState(window.history.state, "", "/reset-password");
   }, [token]);
 
+  // Nhận mật khẩu mới, kiểm nhập lại/72 byte rồi gửi token cho API reset.
   const submit = async (event) => {
     event.preventDefault();
     setError("");

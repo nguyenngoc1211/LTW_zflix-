@@ -1,5 +1,16 @@
 # Tiến độ bảo mật Authentication & Authorization
 
+## Tài liệu học source sáu nhóm nhiệm vụ — 2026-12-08
+
+- Tạo bộ sáu tài liệu Markdown và mục lục tại `docs/HOC_SOURCE_DU/`, theo `VIP_STUDY.md`, `USER_SECURITY_DIAGRAM.md`, bản đồ nhiệm vụ và tài liệu ôn vấn đáp đã có. Tách nhóm người dùng/hồ sơ khỏi nhóm xác thực/phiên/bảo mật; bổ sung luồng, dữ liệu, quyền, lỗi, giới hạn, ví dụ và câu hỏi đọc code.
+- Đối chiếu working tree nhánh `Du`, HEAD `67e205e`, gồm các thay đổi chưa commit sẵn có. Ghi rõ khác biệt kiểm khóa moderation giữa các đường auth/Socket/MFA và giới hạn reset delivery theo source, không coi đây là kết quả security audit hay test mới.
+- Chỉ cập nhật tài liệu; không thay đổi code auth/authorization, không chạy API, build, test nghiệp vụ, Docker, job hoặc ghi database; không tạo Word và không commit. Các dấu merge conflict lịch sử bên dưới được giữ nguyên.
+
+## Dọn tệp placeholder auth — 2026-11-23
+
+- Xóa `backend-node/src/modules/auth/Test.js` và `frontend/src/modules/auth/Test.jsx`. Hai tệp chỉ chứa nội dung thử nghiệm, không được mã nguồn tham chiếu; không thay đổi luồng đăng nhập hoặc phân quyền.
+- Đã kiểm tra tham chiếu trong source và chạy `npm run build` ở frontend thành công. Chưa chạy integration test hoặc ghi dữ liệu vào database.
+
 <<<<<<< HEAD
 ## Phân quyền Moderator theo Use Case — 2026-11-22
 

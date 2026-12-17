@@ -4,6 +4,7 @@ import AdminModal from '../ui/AdminModal.jsx';
 
 const fmt = (value) => new Intl.NumberFormat('vi-VN').format(value) + ' ₫';
 const labels = { PENDING: 'Chưa xác nhận', WAITING_REVIEW: 'Chờ duyệt', PAID: 'Đã duyệt', REJECTED: 'Từ chối' };
+// Màn hình staff xem lịch sử, đối chiếu và xử lý đơn chuyển khoản.
 export default function VipPaymentsAdminPage() {
   const { apiRequest } = useAuth();
   const [orders, setOrders] = useState([]);
@@ -13,6 +14,7 @@ export default function VipPaymentsAdminPage() {
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // Lấy danh sách đơn theo trạng thái và từ khóa.
   const load = useCallback(async () => {
     const query = new URLSearchParams();
     if (status) query.set('status', status);
@@ -21,6 +23,7 @@ export default function VipPaymentsAdminPage() {
     setOrders(data.orders);
   }, [apiRequest, status, search]);
   useEffect(() => { load().catch((e) => setError(e.message)); }, [load]);
+  // Gửi quyết định xét duyệt rồi tải lại danh sách.
   const review = async (decision) => {
     if (!selected || busy) return;
     if (!window.confirm(`${decision === 'approve' ? 'Duyệt và cấp VIP' : 'Từ chối'} đơn ${selected.code}?`)) return;

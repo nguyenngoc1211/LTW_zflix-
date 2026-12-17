@@ -3,6 +3,7 @@ import { useAuth } from '../../hooks/useAuth.js';
 import SubscriptionsAdminPage from '../subscriptions/SubscriptionsAdminPage.jsx';
 import VipPaymentsAdminPage from '../subscriptions/VipPaymentsAdminPage.jsx';
 
+// Admin có màn hình gói và doanh thu, Moderator vào thẳng màn hình duyệt đơn.
 export default function VipHubPage() {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();

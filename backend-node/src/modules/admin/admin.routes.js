@@ -1,3 +1,4 @@
+// Router quản trị chung; phần user bên dưới chỉ cho Admin xem, đổi role hoặc trạng thái.
 import { Router } from "express";
 import { pool } from "../../core/database/pool.js";
 import { fromMongo, mongoCollection, withMongoTransaction } from "../../core/database/mongo.js";
@@ -19,6 +20,7 @@ const sumField = async (collectionName, field) => {
 // - admin: mọi thứ; moderator: chỉ nội dung (phim/tập, stats, views)
 adminRouter.use(requireAuth);
 
+// Quyền lấy từ req.user đã được requireAuth đọc lại từ DB, không từ trường gửi lên.
 const requireAdmin = (req, res, next) => {
   if (req.user?.role !== "admin") {
     return res.status(403).json({ message: "You do not have permission to access this resource" });
@@ -36,6 +38,7 @@ const requireStaff = (req, res, next) => {
 // ---------------------------------------------------------------------------
 // GET /stats — số liệu tổng quan cho dashboard
 // ---------------------------------------------------------------------------
+// GET /api/v1/admin/stats: Admin/Moderator xem tổng quan; dữ liệu nhạy cảm chỉ trả Admin.
 adminRouter.get(
   "/stats",
   requireStaff,
@@ -93,6 +96,7 @@ adminRouter.get(
 // ---------------------------------------------------------------------------
 // GET /users — danh sách người dùng (tìm kiếm + phân trang)
 // ---------------------------------------------------------------------------
+// GET /api/v1/admin/users: chỉ Admin được tìm và phân trang user; projection bỏ password/MFA.
 adminRouter.get(
   "/users",
   requireAdmin,
@@ -143,6 +147,7 @@ adminRouter.get(
 // ---------------------------------------------------------------------------
 // PATCH /users/:id — đổi role hoặc khóa/mở khóa tài khoản
 // ---------------------------------------------------------------------------
+// PATCH /api/v1/admin/users/:id: chỉ Admin đổi role/status, không tự hạ quyền hoặc tự khóa.
 adminRouter.patch(
   "/users/:id",
   requireAdmin,
@@ -166,6 +171,7 @@ adminRouter.patch(
 
     if (useMongo()) {
       const users = await mongoCollection("users");
+      // Đổi trạng thái và ghi moderation_audit cùng transaction để tránh lệch lịch sử.
       const user = await withMongoTransaction(async (session) => {
         const before = await users.findOne({ id: userId }, { session, projection: { id: 1, role: 1, status: 1 } });
         if (!before) return null;

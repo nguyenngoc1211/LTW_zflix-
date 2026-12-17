@@ -1,7 +1,9 @@
+// Hồ sơ cá nhân đọc AuthContext và cho chủ tài khoản đổi avatar qua API.
 import { useEffect, useState } from 'react';
 import { useAuth } from '../../hooks/useAuth.js';
 import UserAvatar from '../../components/UserAvatar.jsx';
 
+// Hiển thị username/email/avatar của phiên hiện tại, không cho tự sửa role hay email.
 export default function ProfilePage() {
   const { user, updateAvatar } = useAuth();
   const [file, setFile] = useState(null);
@@ -9,6 +11,7 @@ export default function ProfilePage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
+  // Kiểm nhanh loại/kích thước và tạo preview; backend vẫn kiểm bytes ảnh thật.
   const selectFile = (event) => {
     const selected = event.target.files?.[0];
     setFile(null); setPreview(null); setMessage('');
@@ -20,6 +23,7 @@ export default function ProfilePage() {
     }
     setFile(selected); setPreview(URL.createObjectURL(selected));
   };
+  // Gửi file đã chọn, nhận avatarUrl mới từ AuthContext để cập nhật giao diện.
   const submit = async (event) => {
     event.preventDefault();
     if (!file || busy) return;

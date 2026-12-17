@@ -1,3 +1,4 @@
+// Cầu nối tương thích cho route cũ; ưu tiên middleware auth thật, fallback 503 nếu module thiếu.
 let authModule = null;
 
 try {

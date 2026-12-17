@@ -1,3 +1,4 @@
+// Cấu hình bảo mật dùng chung: secret, Origin, thời hạn và ngưỡng bảo vệ auth.
 import "dotenv/config";
 import crypto from "node:crypto";
 
@@ -5,6 +6,7 @@ const nodeEnv = process.env.NODE_ENV || "development";
 const isProduction = nodeEnv === "production";
 const jwtAccessSecret = process.env.JWT_ACCESS_SECRET?.trim();
 
+// Không khởi động nếu thiếu khóa ký JWT; production còn từ chối giá trị yếu/demo.
 if (!jwtAccessSecret) {
   throw new Error("JWT_ACCESS_SECRET is required");
 }
@@ -27,6 +29,7 @@ if (isProduction && configuredOriginList.length === 0) {
   throw new Error("FRONTEND_ORIGIN is required in production");
 }
 
+// Chuẩn hóa origin về scheme + host + port để middleware so khớp chính xác.
 const frontendOriginList = configuredOriginList.map((origin) => {
   const originUrl = new URL(origin);
   if (!["http:", "https:"].includes(originUrl.protocol)) {
@@ -53,10 +56,12 @@ const decodeMfaEncryptionKey = (value) => {
   return key;
 };
 
+// Production cần khóa MFA riêng; development dẫn xuất khóa để có thể chạy local.
 const mfaEncryptionKey = configuredMfaEncryptionKey
   ? decodeMfaEncryptionKey(configuredMfaEncryptionKey)
   : crypto.createHash("sha256").update(`development-mfa:${jwtAccessSecret}`).digest();
 
+// Ngưỡng mặc định có thể đổi qua env; Object.freeze tránh sửa cấu hình lúc runtime.
 export const securityConfig = Object.freeze({
   isProduction,
   jwtAccessSecret,

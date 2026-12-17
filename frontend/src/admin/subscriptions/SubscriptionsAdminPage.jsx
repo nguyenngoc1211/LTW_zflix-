@@ -6,6 +6,7 @@ const formatNumber = (value) => new Intl.NumberFormat("vi-VN").format(Number(val
 const formatDate = (value) => (value ? new Date(value).toLocaleDateString("vi-VN") : "—");
 const inputClass = "w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-red-500 focus:outline-none";
 
+// Màn hình Admin chỉnh giá và kỳ hạn gói VIP.
 const PlanEditor = ({ plans, onSaved }) => {
   const { apiRequest } = useAuth();
   const [drafts, setDrafts] = useState({});
@@ -67,6 +68,7 @@ const GrantVipForm = ({ onGranted }) => {
       .finally(() => setSearching(false));
   };
 
+  // Gửi yêu cầu cấp VIP theo số ngày kèm lý do cho người được chọn.
   const grant = async (event) => {
     event.preventDefault();
     if (!selected) return;
@@ -140,6 +142,7 @@ const GrantVipForm = ({ onGranted }) => {
   );
 };
 
+// Hiển thị gói, doanh thu và các kỳ VIP trong màn hình Admin.
 const SubscriptionsAdminPage = () => {
   const { apiRequest } = useAuth();
   const [data, setData] = useState(null);

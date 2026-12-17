@@ -1,5 +1,7 @@
+// Middleware Origin cho các request ghi có gắn nó; không thay thế xác thực hoặc phân quyền.
 import { securityConfig } from "../../config/security.config.js";
 
+// So header Origin với danh sách frontend được phép, kể cả khi request không gửi Origin.
 export const requireFrontendOrigin = (req, res, next) => {
   const origin = req.get("origin");
   if (!securityConfig.frontendOrigins.includes(origin)) {

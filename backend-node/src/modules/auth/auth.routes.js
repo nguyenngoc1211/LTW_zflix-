@@ -1,3 +1,4 @@
+// Router tài khoản/bảo mật: kiểm request và quyền trước khi gọi service MongoDB hoặc SQL.
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { requireAuth } from "../../core/middleware/auth.middleware.js";
@@ -11,6 +12,7 @@ import {
   refreshRateLimiter,
   resetPasswordRateLimiter,
 } from "../../core/middleware/rate-limit.middleware.js";
+// Chọn một service ngay khi nạp module; Compose hiện dùng nhánh MongoDB.
 const {
   REFRESH_COOKIE,
   beginMfaSetup,
@@ -41,6 +43,7 @@ export const authRouter = Router();
 const normalizeEmail = (value) => (typeof value === "string" ? value.trim().toLowerCase() : "");
 const validEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 const validUsername = (value) => typeof value === "string" && /^[a-zA-Z0-9_]{3,50}$/.test(value);
+// 8–128 ký tự và không vượt ngưỡng bcrypt có thể băm đầy đủ (72 byte UTF-8).
 const validPassword = (value) =>
   typeof value === "string" && value.length >= 8 && value.length <= 128 && !bcrypt.truncates(value);
 const validCurrentPassword = (value) =>
@@ -52,6 +55,7 @@ const requestSecurityMetadata = (req) => ({
   userAgent: req.get("user-agent"),
 });
 
+// POST /register: công khai; Origin hợp lệ và giới hạn tần suất, chỉ tạo user chứ chưa đăng nhập.
 authRouter.post("/register", requireFrontendOrigin, registrationRateLimiter, async (req, res, next) => {
   const username = typeof req.body?.username === "string" ? req.body.username.trim() : "";
   const email = normalizeEmail(req.body?.email);
@@ -83,6 +87,7 @@ authRouter.post("/register", requireFrontendOrigin, registrationRateLimiter, asy
   }
 });
 
+// POST /login: công khai; trả phiên hoặc challenge MFA nếu tài khoản đã bật 2FA.
 authRouter.post("/login", loginRateLimiter, async (req, res, next) => {
   try {
     const email = normalizeEmail(req.body?.email);
@@ -128,6 +133,7 @@ authRouter.post("/login", loginRateLimiter, async (req, res, next) => {
       });
       return res.status(401).json({ message: "Invalid email or password" });
     }
+    // Password đúng nhưng MFA chưa xong: không cấp access/refresh token ở bước này.
     if (result.mfaRequired) {
       res.set("Cache-Control", "no-store");
       return res.status(202).json({
@@ -149,6 +155,7 @@ authRouter.post("/login", loginRateLimiter, async (req, res, next) => {
   }
 });
 
+// POST /mfa/setup: chủ phiên nhập mật khẩu hiện tại để nhận secret và URL TOTP.
 authRouter.post(
   "/mfa/setup",
   requireAuth,
@@ -180,6 +187,7 @@ authRouter.post(
   },
 );
 
+// GET /mfa/status: chỉ chủ phiên xem trạng thái MFA và số recovery code còn dùng được.
 authRouter.get("/mfa/status", requireAuth, async (req, res, next) => {
   try {
     const status = await getMfaStatus(req.user.id);
@@ -191,6 +199,7 @@ authRouter.get("/mfa/status", requireAuth, async (req, res, next) => {
   }
 });
 
+// POST /mfa/enable: chủ phiên xác nhận TOTP; thu hồi phiên cũ và trả recovery code một lần.
 authRouter.post(
   "/mfa/enable",
   requireAuth,
@@ -223,6 +232,7 @@ authRouter.post(
   },
 );
 
+// POST /mfa/verify: công khai nhưng cần challenge hợp lệ từ bước login và mã MFA.
 authRouter.post(
   "/mfa/verify",
   requireFrontendOrigin,
@@ -265,6 +275,7 @@ authRouter.post(
   },
 );
 
+// POST /mfa/disable: chủ phiên phải xác nhận mật khẩu và một yếu tố MFA.
 authRouter.post(
   "/mfa/disable",
   requireAuth,
@@ -303,6 +314,7 @@ authRouter.post(
   },
 );
 
+// POST /mfa/recovery-codes/regenerate: chủ phiên dùng mật khẩu và TOTP để thay mã cũ.
 authRouter.post(
   "/mfa/recovery-codes/regenerate",
   requireAuth,
@@ -337,6 +349,7 @@ authRouter.post(
   },
 );
 
+// POST /refresh-token: cookie refresh và Origin hợp lệ; xoay token thay vì dùng lại token cũ.
 authRouter.post(
   "/refresh-token",
   requireFrontendOrigin,
@@ -375,6 +388,7 @@ authRouter.post(
   },
 );
 
+// POST /change-password: chủ phiên nhập mật khẩu cũ/mới; mọi phiên sẽ bị thu hồi.
 authRouter.post(
   "/change-password",
   requireAuth,
@@ -409,6 +423,7 @@ authRouter.post(
   },
 );
 
+// POST /forgot-password: công khai; luôn dùng thông báo chung để không lộ email có tài khoản.
 authRouter.post("/forgot-password", forgotPasswordRateLimiter, async (req, res, next) => {
   try {
     const email = normalizeEmail(req.body?.email);
@@ -427,6 +442,7 @@ authRouter.post("/forgot-password", forgotPasswordRateLimiter, async (req, res, 
   }
 });
 
+// POST /reset-password: công khai nhưng cần reset token còn hạn, chưa dùng.
 authRouter.post("/reset-password", resetPasswordRateLimiter, async (req, res, next) => {
   try {
     const token = req.body?.token;
@@ -459,6 +475,7 @@ authRouter.post("/reset-password", resetPasswordRateLimiter, async (req, res, ne
   }
 });
 
+// POST /logout: cookie/Bearer nếu có; revoke phiên tìm được và xóa cookie, không bắt buộc requireAuth.
 authRouter.post("/logout", requireFrontendOrigin, async (req, res, next) => {
   try {
     const authorization = req.get("authorization") || "";
@@ -478,6 +495,7 @@ authRouter.post("/logout", requireFrontendOrigin, async (req, res, next) => {
   }
 });
 
+// GET /sessions: chỉ trả các phiên còn hiệu lực của user đang đăng nhập.
 authRouter.get("/sessions", requireAuth, async (req, res, next) => {
   try {
     const sessions = await listActiveSessions(req.user.id, req.auth.sessionId);
@@ -488,6 +506,7 @@ authRouter.get("/sessions", requireAuth, async (req, res, next) => {
   }
 });
 
+// DELETE /sessions/:sessionId: chỉ được thu hồi phiên thuộc chính user từ req.user.
 authRouter.delete(
   "/sessions/:sessionId",
   requireAuth,
@@ -525,6 +544,7 @@ authRouter.delete(
   },
 );
 
+// POST /logout-others: giữ phiên hiện tại, thu hồi mọi phiên khác của cùng user.
 authRouter.post(
   "/logout-others",
   requireFrontendOrigin,
@@ -545,6 +565,7 @@ authRouter.post(
   },
 );
 
+// POST /logout-all: thu hồi cả phiên hiện tại và xóa refresh cookie.
 authRouter.post(
   "/logout-all",
   requireFrontendOrigin,
@@ -566,4 +587,5 @@ authRouter.post(
   },
 );
 
+// GET /me: chỉ trả user đã được middleware xác thực và đọc lại từ DB.
 authRouter.get("/me", requireAuth, (req, res) => res.json({ user: req.user }));

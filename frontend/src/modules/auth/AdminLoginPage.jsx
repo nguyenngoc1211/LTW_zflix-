@@ -1,3 +1,4 @@
+// Trang login riêng cho staff; dùng API login chung và kiểm role trước khi giữ phiên ở UI.
 import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth.js";
@@ -20,6 +21,7 @@ const AdminLoginPage = () => {
     return <Navigate to={["admin", "moderator"].includes(user.role) ? "/admin/community-hub" : "/"} replace />;
   }
 
+  // Nếu có MFA, trang này hướng sang login thường để hoàn tất; không tự xác minh mã tại đây.
   const submit = async (event) => {
     event.preventDefault();
     setError("");

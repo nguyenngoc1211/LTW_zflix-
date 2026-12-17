@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 
+// Đọc kỳ hạn 1 hoặc 12 tháng, có quy đổi từ số ngày của gói cũ.
 export const billingMonths = (plan) => {
   const explicit = Number(plan?.billing_months);
   if ([1, 12].includes(explicit)) return explicit;
@@ -9,6 +10,7 @@ export const billingMonths = (plan) => {
   return null;
 };
 
+// Cộng tháng theo UTC và chặn ngày vượt cuối tháng đích.
 export const addCalendarMonths = (date, months) => {
   const source = new Date(date);
   const first = new Date(Date.UTC(source.getUTCFullYear(), source.getUTCMonth() + months, 1,
@@ -18,7 +20,9 @@ export const addCalendarMonths = (date, months) => {
   return first;
 };
 
+// Mã hóa từng trường QR theo dạng mã trường, độ dài và giá trị.
 const tlv = (tag, value) => `${tag}${String(value.length).padStart(2, '0')}${value}`;
+// Tính checksum CRC-16 cho chuỗi QR.
 const crc16 = (value) => {
   let crc = 0xffff;
   for (const byte of Buffer.from(value, 'utf8')) {
@@ -29,6 +33,7 @@ const crc16 = (value) => {
   return crc.toString(16).toUpperCase().padStart(4, '0');
 };
 
+// Chọn LIVE khi đủ cấu hình ngân hàng hợp lệ, còn lại dùng DEMO.
 export const bankSettings = () => {
   const bin = process.env.VIP_BANK_BIN?.trim() || '';
   const account = process.env.VIP_BANK_ACCOUNT?.trim() || '';
@@ -40,6 +45,7 @@ export const bankSettings = () => {
     accountName: live ? accountName : null };
 };
 
+// Tạo payload QR chứa số tiền và mã đơn hoặc chuỗi minh họa DEMO.
 export const transferPayload = ({ bank, amount, code }) => {
   if (bank.mode !== 'LIVE') return `ZFLIX QR DEMO - KHONG CHUYEN TIEN - ${code}`;
   const account = tlv('00', bank.bin) + tlv('01', bank.account);
@@ -49,4 +55,5 @@ export const transferPayload = ({ bank, amount, code }) => {
   return body + crc16(body);
 };
 
+// Sinh mã đối soát từ thời gian và phần ngẫu nhiên.
 export const newOrderCode = () => `ZVIP${Date.now().toString(36).toUpperCase()}${randomBytes(4).toString('hex').toUpperCase()}`;

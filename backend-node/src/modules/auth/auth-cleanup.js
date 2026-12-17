@@ -1,7 +1,9 @@
+// Dọn dữ liệu auth quá hạn khi script được gọi; route vẫn tự kiểm hạn khi dùng token.
 import { securityConfig } from "../../config/security.config.js";
 import { pool } from "../../core/database/pool.js";
 import { mongoCollection } from "../../core/database/mongo.js";
 
+// Xóa bản ghi cũ theo thời gian lưu giữ, trả số lượng đã xóa; MongoDB là nhánh ưu tiên.
 export const cleanupAuthData = async () => {
   if (process.env.DATA_STORE === "mongodb") {
     const now = Date.now();

@@ -1,3 +1,4 @@
+// Trang bảo mật tài khoản: đổi mật khẩu, quản lý MFA/mã khôi phục và các phiên đăng nhập.
 import { useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { useNavigate } from "react-router-dom";
@@ -10,6 +11,7 @@ const primaryButton =
 const secondaryButton =
   "rounded-lg border border-white/15 px-4 py-2.5 font-semibold text-slate-200 hover:bg-white/5 disabled:cursor-not-allowed disabled:opacity-60";
 
+// Chỉ hiển thị lỗi khi có nội dung; nhận thông báo từ thao tác bảo mật.
 const ErrorMessage = ({ children }) =>
   children ? (
     <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-300" role="alert">
@@ -20,10 +22,12 @@ const ErrorMessage = ({ children }) =>
 const formatDate = (value) =>
   value ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(value)) : "Chưa có";
 
+// Hiển thị mã khôi phục một lần để người dùng lưu lại; server chỉ lưu bản băm của mã.
 const RecoveryCodes = ({ codes, afterEnrollment, onDone }) => {
   const [acknowledged, setAcknowledged] = useState(false);
   const [copied, setCopied] = useState(false);
 
+  // Sao chép toàn bộ mã vào clipboard; không gửi chúng qua API lần nữa.
   const copyAll = async () => {
     await navigator.clipboard.writeText(codes.join("\n"));
     setCopied(true);
@@ -64,6 +68,7 @@ const RecoveryCodes = ({ codes, afterEnrollment, onDone }) => {
   );
 };
 
+// Form đổi mật khẩu; nhận hàm gọi API và điều hướng về login sau khi đổi thành công.
 const ChangePasswordSection = ({ changePassword }) => {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -71,6 +76,7 @@ const ChangePasswordSection = ({ changePassword }) => {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  // Kiểm tra nhập lại và giới hạn byte trước khi gửi; backend vẫn kiểm tra và thu hồi phiên.
   const submit = async (event) => {
     event.preventDefault();
     setError("");
@@ -123,6 +129,7 @@ const ChangePasswordSection = ({ changePassword }) => {
   );
 };
 
+// Ghép các API bảo mật vào giao diện; quyền truy cập thật được kiểm tra tại backend.
 const AccountSecurityPage = () => {
   const {
     apiRequest,
@@ -147,11 +154,13 @@ const AccountSecurityPage = () => {
   const [sessionsError, setSessionsError] = useState("");
   const [sessionAction, setSessionAction] = useState("");
 
+  // Lấy trạng thái MFA đã bật hay chưa cho tài khoản đang đăng nhập.
   const loadStatus = async () => {
     const data = await apiRequest("/api/v1/auth/mfa/status");
     setStatus(data);
   };
 
+  // Tải lại danh sách phiên sau thao tác thu hồi.
   const loadSessions = async () => {
     setSessionsLoading(true);
     try {
@@ -195,6 +204,7 @@ const AccountSecurityPage = () => {
     };
   }, [getSessions]);
 
+  // Thu hồi một phiên; nếu là phiên hiện tại thì quay về màn hình login.
   const signOutSession = async (session) => {
     setSessionAction(session.id);
     setSessionsError("");
@@ -212,6 +222,7 @@ const AccountSecurityPage = () => {
     }
   };
 
+  // Thu hồi tất cả phiên khác, giữ phiên đang thao tác.
   const signOutOthers = async () => {
     setSessionAction("others");
     setSessionsError("");
@@ -225,6 +236,7 @@ const AccountSecurityPage = () => {
     }
   };
 
+  // Thu hồi toàn bộ phiên và chuyển về login.
   const signOutAll = async () => {
     setSessionAction("all");
     setSessionsError("");
@@ -238,18 +250,21 @@ const AccountSecurityPage = () => {
     }
   };
 
+  // Xóa dữ liệu nhạy cảm còn trong form sau thao tác.
   const resetForm = () => {
     setCurrentPassword("");
     setCode("");
     setError("");
   };
 
+  // Đóng thao tác MFA đang mở và xóa đầu vào tạm.
   const cancelAction = () => {
     setAction(null);
     setSetup(null);
     resetForm();
   };
 
+  // Gửi mật khẩu hiện tại để lấy secret và QR cấu hình TOTP từ backend.
   const beginSetup = async (event) => {
     event.preventDefault();
     setError("");
@@ -269,6 +284,7 @@ const AccountSecurityPage = () => {
     }
   };
 
+  // Xác nhận mã TOTP rồi nhận mã khôi phục; yêu cầu đăng nhập lại sau khi bật MFA.
   const confirmSetup = async (event) => {
     event.preventDefault();
     setError("");
@@ -290,6 +306,7 @@ const AccountSecurityPage = () => {
     }
   };
 
+  // Cấp bộ mã khôi phục mới sau khi xác minh lại mật khẩu và mã MFA.
   const regenerate = async (event) => {
     event.preventDefault();
     setError("");
@@ -309,6 +326,7 @@ const AccountSecurityPage = () => {
     }
   };
 
+  // Tắt MFA sau khi xác minh lại; xóa trạng thái đăng nhập cục bộ khi server thu hồi phiên.
   const disable = async (event) => {
     event.preventDefault();
     setError("");

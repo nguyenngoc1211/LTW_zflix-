@@ -1,0 +1,54 @@
+%% Sơ đồ kiến trúc tổng thể ZFLIX — cấu hình Docker Compose DATA_STORE=mongodb
+%% Mũi tên tím biểu diễn luồng media; mũi tên xanh biểu diễn dữ liệu/điều khiển.
+flowchart TB
+  U["Người dùng<br/>Trình duyệt"] --> UI["React 19 + Vite<br/>React Router · hls.js · socket.io-client"]
+
+  subgraph APP["TẦNG ỨNG DỤNG · Node.js / Express 5"]
+    direction TB
+    API["REST API /api/v1 + /api/streaming"]
+    AUTH["Tài khoản · xác thực · phân quyền"]
+    DISC["Khám phá · tìm kiếm"]
+    CATALOG["Phim · mùa · tập"]
+    WATCH["Xem phim · lịch sử"]
+    COMMENT["Bình luận · cộng đồng · kiểm duyệt"]
+    NOTIF["Thông báo"]
+    VIP["VIP · giao dịch"]
+    ADMIN["Quản trị hệ thống"]
+    SEC["JWT + phiên MongoDB · vai trò admin/moderator · giới hạn tần suất · webhook secret"]
+    API --- AUTH & DISC & CATALOG & WATCH & COMMENT & NOTIF & VIP & ADMIN
+    API --- SEC
+  end
+
+  subgraph DATA["TẦNG DỮ LIỆU"]
+    MONGO[("MongoDB<br/>người dùng/phiên · danh mục/tập · lịch sử/bình luận<br/>thông báo · gói VIP/giao dịch")]
+  end
+
+  subgraph SUPPORT["DỊCH VỤ HỖ TRỢ"]
+    SOCKET["Socket.IO<br/>/notifications · /watch-party"]
+    VIDEO["FastAPI + FFmpeg<br/>Xử lý MP4 → HLS"]
+    R2["Cloudflare R2<br/>video gốc · playlist · segment"]
+    AI["FastAPI · chatbot RAG"]
+    INDEX["ChromaDB + BM25<br/>chỉ mục chatbot"]
+  end
+
+  UI -->|HTTP/REST, Bearer JWT| API
+  UI -.->|WebSocket / polling| SOCKET
+  UI -.->|HTTP /api/v1/chat| AI
+  API -->|MongoDB driver| MONGO
+  SOCKET -->|sự kiện / truy cập phiên| MONGO
+  API -->|HTTP /process-video| VIDEO
+  VIDEO -->|webhook cập nhật URL| API
+  VIDEO -->|tải MP4; ghi HLS| R2
+  API -->|tải lên; lấy HLS qua proxy| R2
+  UI -->|GET URL HLS có token| API
+  AI -->|đọc danh mục| MONGO
+  AI -->|truy xuất vector / BM25| INDEX
+
+  classDef client fill:#eaf3fa,stroke:#7899b2,color:#17384e;
+  classDef application fill:#f4f8fb,stroke:#7998ae,color:#17384e;
+  classDef data fill:#e5f0f6,stroke:#6f91a9,color:#17384e;
+  classDef supporting fill:#eef5f8,stroke:#849eae,color:#17384e;
+  class U,UI client;
+  class API,AUTH,DISC,CATALOG,WATCH,COMMENT,NOTIF,VIP,ADMIN,SEC application;
+  class MONGO data;
+  class SOCKET,VIDEO,R2,AI,INDEX supporting;

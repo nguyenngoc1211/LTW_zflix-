@@ -12,6 +12,7 @@ function OrderStatus({ status }) {
   return <span className={`vip-status vip-status-${status.toLowerCase()}`}>{statusLabel[status] || status}</span>;
 }
 
+// Hiển thị gói, mã QR, hạn VIP và lịch sử đơn của người dùng.
 export default function VipPage() {
   const { apiRequest } = useAuth();
   const [plans, setPlans] = useState([]);
@@ -20,6 +21,7 @@ export default function VipPage() {
   const [selectedId, setSelectedId] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // Tải song song danh sách gói và đơn của tài khoản hiện tại.
   const load = useCallback(async () => {
     const [plansResponse, ordersResponse] = await Promise.all([
       apiRequest('/api/v1/vip/plans'), apiRequest('/api/v1/vip/orders'),
@@ -29,6 +31,7 @@ export default function VipPage() {
     setExpires(ordersResponse.vipExpiresAt);
   }, [apiRequest]);
   useEffect(() => { load().catch((cause) => setError(cause.message)); }, [load]);
+  // Gửi yêu cầu tạo đơn hoặc báo đã chuyển khoản, sau đó tải lại dữ liệu.
   const act = async (path, body) => {
     setBusy(true); setError('');
     try {
@@ -43,6 +46,7 @@ export default function VipPage() {
   const openOrder = orders.find(inProgress);
   const selectedOrder = orders.find((order) => order.id === selectedId);
   const detail = selectedOrder || openOrder;
+  // Tính trạng thái hiển thị từ thời hạn do server trả về.
   const activeVip = expires && new Date(expires) > new Date();
   const step = detail?.status === 'PENDING' ? 2 : detail?.status === 'WAITING_REVIEW' ? 3 : 4;
 

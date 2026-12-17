@@ -1,3 +1,4 @@
+// Trang Admin quản lý người dùng: tìm kiếm, phân trang, đổi vai trò và khóa/mở tài khoản.
 import { useEffect, useState } from "react";
 import { useAuth } from "../../hooks/useAuth.js";
 import AdminModal from '../ui/AdminModal.jsx';
@@ -7,6 +8,7 @@ const formatDate = (value) => (value ? new Date(value).toLocaleDateString("vi-VN
 
 const PAGE_SIZE = 10;
 
+// Hiển thị dữ liệu API; quyền Admin và các ràng buộc đổi vai trò do backend quyết định.
 const UsersAdminPage = () => {
   const { apiRequest, user: currentUser } = useAuth();
   const [items, setItems] = useState([]);
@@ -21,6 +23,7 @@ const UsersAdminPage = () => {
   const [pending, setPending] = useState(null);
   const [statusFilter, setStatusFilter] = useState('all');
 
+  // Gọi GET /api/v1/admin/users với trang và từ khóa; API yêu cầu quyền Admin.
   const load = (targetPage = page, searchTerm = query) => {
     setLoading(true);
     const params = new URLSearchParams({ page: String(targetPage), limit: String(PAGE_SIZE) });
@@ -42,6 +45,7 @@ const UsersAdminPage = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Gửi PATCH để đổi vai trò tài khoản được chọn; tải lại dữ liệu sau khi thành công.
   const changeRole = async (target, role) => {
     setMessage("");
     setError("");
@@ -54,6 +58,7 @@ const UsersAdminPage = () => {
     }
   };
 
+  // Gửi PATCH để khóa/mở tài khoản; backend kiểm tra quyền và trạng thái hợp lệ.
   const toggleStatus = async (target) => {
     setMessage("");
     setError("");

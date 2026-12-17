@@ -1,13 +1,16 @@
+// Form yêu cầu reset password; thông báo chung không tiết lộ email có tài khoản hay không.
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { apiRequest } from "../../services/api.js";
 
+// Nhận email, gửi API rồi hiển thị kết quả chung cho người dùng.
 const ForgotPasswordPage = () => {
   const [email, setEmail] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  // Không xử lý token ở frontend này; service backend quyết định có tạo token không.
   const submit = async (event) => {
     event.preventDefault();
     setError("");

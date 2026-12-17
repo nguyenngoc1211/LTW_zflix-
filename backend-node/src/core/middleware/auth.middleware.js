@@ -1,9 +1,11 @@
+// Chốt xác thực server-side: JWT phải đi kèm phiên còn hiệu lực và user hiện tại trong DB.
 import jwt from "jsonwebtoken";
 import { securityConfig } from "../../config/security.config.js";
 import { pool } from "../database/pool.js";
 import { mongoCollection } from "../database/mongo.js";
 import { securityLog } from "../security/security-logger.js";
 
+// Trả 401 đồng thời ghi lý do đã lọc, không log access token hay cookie.
 const unauthorized = (req, res, message = "Authentication required", reason = "missing") => {
   securityLog("ACCESS_DENIED", {
     ip: req.ip,
@@ -13,16 +15,19 @@ const unauthorized = (req, res, message = "Authentication required", reason = "m
   return res.status(401).json({ message });
 };
 
+// Nhận JWT, xác minh chữ ký/thuật toán rồi đọc lại session và role từ MongoDB hoặc SQL.
 const loadSessionUser = async (token) => {
   const payload = jwt.verify(token, securityConfig.jwtAccessSecret, {
     algorithms: securityConfig.jwtAlgorithms,
   });
   if (process.env.DATA_STORE === "mongodb") {
+    // JWT hợp lệ vẫn bị từ chối nếu phiên bị revoke hoặc đã quá idle/absolute TTL.
     const session = await (await mongoCollection("auth_sessions")).findOne({
       id: payload.sid, user_id: Number(payload.sub), revoked_at: null,
       expires_at: { $gt: new Date() }, absolute_expires_at: { $gt: new Date() },
     });
     if (!session) return null;
+    // Không tin role trong JWT cũ: trạng thái, khóa kiểm duyệt và role được đọc lại từ users.
     const user = await (await mongoCollection("users")).findOne({
       id: Number(payload.sub), status: "active",
       $or: [{ moderation_locked_until: null }, { moderation_locked_until: { $lte: new Date() } }],
@@ -67,6 +72,7 @@ const loadSessionUser = async (token) => {
 const isTokenError = (error) =>
   error.name === "JsonWebTokenError" || error.name === "TokenExpiredError";
 
+// Route bắt buộc đăng nhập: Bearer hợp lệ → req.auth/req.user; lỗi token/phiên → 401.
 export const requireAuth = async (req, res, next) => {
   try {
     const authorization = req.get("authorization") || "";
@@ -92,6 +98,7 @@ export const requireAuth = async (req, res, next) => {
 
 // Dùng cho endpoint đọc công khai nhưng cần biết người xem có VIP hay không.
 // Thiếu token hoặc token hỏng đều coi là khách, không chặn request.
+// Route đọc công khai: thiếu/token lỗi thì tiếp tục như khách, token hợp lệ mới gắn req.user.
 export const optionalAuth = async (req, res, next) => {
   const authorization = req.get("authorization") || "";
   const [scheme, token] = authorization.split(" ");
@@ -110,6 +117,7 @@ export const optionalAuth = async (req, res, next) => {
   }
 };
 
+// Chỉ cho các role được truyền vào; kiểm req.user lấy từ requireAuth, không dựa vào UI.
 export const requireRole = (...roles) => (req, res, next) => {
   if (!req.user || !roles.includes(req.user.role)) {
     securityLog("ADMIN_ACCESS_DENIED", {

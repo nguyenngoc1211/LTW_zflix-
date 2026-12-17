@@ -1,7 +1,9 @@
+// Trang login người dùng: xử lý bước mật khẩu và challenge MFA nếu server yêu cầu.
 import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth.js";
 
+// Đọc trạng thái auth để chuyển hướng sau khi có phiên hợp lệ.
 const LoginPage = () => {
   const { user, loading, login, verifyMfa } = useAuth();
   const location = useLocation();
@@ -21,6 +23,7 @@ const LoginPage = () => {
     return <Navigate to={["admin", "moderator"].includes(user.role) ? "/admin/community-hub" : "/"} replace />;
   }
 
+  // Chưa có challenge thì gửi mật khẩu; có challenge thì gửi mã MFA, sau đó mới điều hướng.
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError("");

@@ -1,3 +1,4 @@
+// Công cụ MFA: tạo TOTP/challenge/recovery code và bảo vệ secret trước khi lưu DB.
 import crypto from "node:crypto";
 import * as OTPAuth from "otpauth";
 import { securityConfig } from "../../config/security.config.js";
@@ -5,11 +6,14 @@ import { securityConfig } from "../../config/security.config.js";
 const algorithm = "aes-256-gcm";
 const totpPeriodSeconds = 30;
 
+// Chỉ lưu hash của challenge/token, không lưu giá trị gốc có thể dùng để đăng nhập.
 export const hashOpaqueToken = (value) =>
   crypto.createHash("sha256").update(value).digest("hex");
 
+// Random 32 byte đủ khó đoán; token gốc chỉ trả về ở bước login cần MFA.
 export const createMfaChallengeToken = () => crypto.randomBytes(32).toString("base64url");
 
+// Tạo secret và otpauth URL cho app xác thực: 6 số, SHA1, đổi mỗi 30 giây.
 export const createTotpEnrollment = (email) => {
   const secret = new OTPAuth.Secret({ size: 20 });
   const totp = new OTPAuth.TOTP({
@@ -23,6 +27,7 @@ export const createTotpEnrollment = (email) => {
   return { secret: secret.base32, otpauthUrl: totp.toString() };
 };
 
+// AES-256-GCM mã hóa secret trước khi lưu; IV ngẫu nhiên và auth tag phát hiện sửa dữ liệu.
 export const encryptTotpSecret = (secret) => {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv(algorithm, securityConfig.mfa.encryptionKey, iv);
@@ -30,6 +35,7 @@ export const encryptTotpSecret = (secret) => {
   return { ciphertext, iv, tag: cipher.getAuthTag() };
 };
 
+// Chỉ giải mã khi cần kiểm TOTP; sai tag/khóa sẽ làm giải mã thất bại.
 export const decryptTotpSecret = ({ ciphertext, iv, tag }) => {
   const decipher = crypto.createDecipheriv(
     algorithm,
@@ -40,6 +46,7 @@ export const decryptTotpSecret = ({ ciphertext, iv, tag }) => {
   return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
 };
 
+// Kiểm mã 6 số trong cửa sổ thời gian cấu hình; trả step để service chặn dùng lại.
 export const validateTotp = (secret, token, timestamp = Date.now()) => {
   if (typeof token !== "string" || !/^\d{6}$/u.test(token)) return null;
   const totp = new OTPAuth.TOTP({
@@ -61,11 +68,13 @@ export const validateTotp = (secret, token, timestamp = Date.now()) => {
 const normalizeRecoveryCode = (code) =>
   typeof code === "string" ? code.replace(/[^a-zA-Z0-9]/gu, "").toUpperCase() : "";
 
+// Bỏ dấu phân nhóm, viết hoa rồi hash để so mã người dùng nhập mà không giữ mã gốc.
 export const hashRecoveryCode = (code) => {
   const normalized = normalizeRecoveryCode(code);
   return normalized ? hashOpaqueToken(normalized) : null;
 };
 
+// Tạo 10 mã ngẫu nhiên; service chỉ lưu hash và hiển thị bản gốc một lần.
 export const createRecoveryCodes = () =>
   Array.from({ length: securityConfig.mfa.recoveryCodeCount }, () => {
     const compact = crypto.randomBytes(16).toString("hex").toUpperCase();

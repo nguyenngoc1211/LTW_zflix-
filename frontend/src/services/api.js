@@ -1,3 +1,4 @@
+// Client HTTP dùng chung: giữ access token trong bộ nhớ, gửi cookie và thử refresh khi gặp 401.
 // API chạy cùng máy, khác port: suy ra từ host đang mở để máy khác trong LAN
 // (mở http://<ip>:5173) vẫn gọi đúng API http://<ip>:3000 thay vì localhost của nó.
 // Chỉ đặt VITE_API_URL khi API nằm ở host khác (vd production https://api.example.com).
@@ -12,6 +13,7 @@ let sessionBootstrapped = false;
 let sessionInvalidHandler = null;
 let currentUserId = localStorage.getItem("zflix_active_user_id") || "1";
 
+// Nhận JWT mới từ login/refresh; không ghi JWT vào localStorage.
 export const setAccessToken = (token) => {
   accessToken = token;
 };
@@ -31,6 +33,7 @@ export const setCurrentUserId = (userId) => {
 
 export const getCurrentUserId = () => currentUserId;
 
+// Chuẩn hóa response: 204 không có body, lỗi mang status để UI xử lý.
 const parseResponse = async (response) => {
   if (response.status === 204) return null;
   const data = await response.json().catch(() => ({}));
@@ -42,6 +45,7 @@ const parseResponse = async (response) => {
   return data;
 };
 
+// Dùng refresh cookie HttpOnly; pendingRefresh gộp các request cùng lúc để tránh xoay token đua nhau.
 export const refreshSession = async () => {
   if (!pendingRefresh) {
     pendingRefresh = fetch(`${API_URL}/api/v1/auth/refresh-token`, {
@@ -71,6 +75,7 @@ export const refreshSession = async () => {
 const ensureSessionBootstrapped = () =>
   sessionBootstrapped ? Promise.resolve() : refreshSession().catch(() => {});
 
+// Gửi Bearer và cookie; nếu 401 thì refresh rồi thử lại đúng một lần.
 export const apiRequest = async (path, options = {}, retry = true) => {
   if (!path.startsWith("/api/v1/auth/")) {
     await ensureSessionBootstrapped();
@@ -83,6 +88,7 @@ export const apiRequest = async (path, options = {}, retry = true) => {
     headers.set("Authorization", `Bearer ${accessToken}`);
   }
   // Gửi x-user-id để hỗ trợ test chuyển đổi nhiều user trên cùng trình duyệt
+  // Header test cũ cho Watch Party, không phải danh tính mà requireAuth dùng.
   headers.set("x-user-id", getCurrentUserId());
 
   const response = await fetch(`${API_URL}${path}`, {

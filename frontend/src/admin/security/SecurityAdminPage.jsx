@@ -1,3 +1,4 @@
+// Trang Admin xem sự kiện bảo mật đã ghi, có lọc loại sự kiện và phân trang.
 import { useEffect, useState } from "react";
 import { useAuth } from "../../hooks/useAuth.js";
 
@@ -33,6 +34,7 @@ const EVENT_LABELS = {
   SESSION_REVOKE_FAILED: "Thu hồi phiên thất bại",
 };
 
+// Hiển thị nhật ký từ API chỉ dành cho Admin; danh sách nhãn giúp đọc mã sự kiện.
 const SecurityAdminPage = () => {
   const { apiRequest } = useAuth();
   const [items, setItems] = useState([]);
@@ -43,6 +45,7 @@ const SecurityAdminPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // Gọi GET /api/v1/admin/security-events; truyền loại sự kiện khi người dùng lọc.
   const load = (targetPage = page, eventType = event) => {
     setLoading(true);
     const params = new URLSearchParams({ page: String(targetPage), limit: String(PAGE_SIZE) });

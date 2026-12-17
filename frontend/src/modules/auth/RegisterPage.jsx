@@ -1,9 +1,11 @@
+// Form đăng ký local: kiểm đầu vào cơ bản rồi gọi API; server mới là nơi validate cuối cùng.
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiRequest } from "../../services/api.js";
 
 const inputClass = "mt-2 w-full rounded-lg border border-slate-300 px-3 py-2.5 outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100";
 
+// Giao diện tạo user mới, thành công chuyển sang login chứ chưa tạo phiên.
 const RegisterPage = () => {
   const navigate = useNavigate();
   const [username, setUsername] = useState("");
@@ -13,6 +15,7 @@ const RegisterPage = () => {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  // Nhận username/email/password; chặn mật khẩu không khớp hoặc vượt 72 byte bcrypt.
   const submit = async (event) => {
     event.preventDefault();
     setError("");

@@ -1,6 +1,8 @@
+// Các bộ giới hạn tần suất riêng cho login, đăng ký, refresh, reset và MFA.
 import { rateLimit } from "express-rate-limit";
 import { securityConfig } from "../../config/security.config.js";
 
+// Nhận cửa sổ thời gian/ngưỡng từ securityConfig, trả 429 khi vượt ngưỡng.
 const authenticationRateLimiter = ({ windowMs, max }) =>
   rateLimit({
     windowMs,

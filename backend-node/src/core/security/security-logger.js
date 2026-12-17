@@ -1,3 +1,4 @@
+// Chỉ ghi loại sự kiện và metadata đã duyệt; tuyệt đối không ghi mật khẩu/token/MFA code.
 const allowedEvents = new Set([
   "ACCESS_DENIED",
   "ACCOUNT_DISABLED_LOGIN_ATTEMPT",
@@ -27,6 +28,7 @@ const allowedEvents = new Set([
   "SESSION_REVOKE_FAILED",
 ]);
 
+// Console là sink mặc định; server có thể gắn thêm sink DB.
 const defaultSink = (line) => console.info(line);
 let sink = defaultSink;
 
@@ -38,6 +40,7 @@ const safeInteger = (value) => {
   return Number.isSafeInteger(number) && number >= 0 ? number : undefined;
 };
 
+// Nhận event/metadata, lọc kiểu và độ dài trước khi xuất JSON; lỗi sink không chặn auth.
 export const securityLog = (event, metadata = {}) => {
   if (!allowedEvents.has(event)) return;
   const record = {
@@ -70,6 +73,7 @@ export const securityLog = (event, metadata = {}) => {
   }
 };
 
+// Cho smoke test thu log vào bộ nhớ, không ảnh hưởng cách ghi production.
 export const setSecurityLogSinkForTests = (testSink) => {
   sink = typeof testSink === "function" ? testSink : defaultSink;
 };
